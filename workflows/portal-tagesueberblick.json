@@ -1,0 +1,102 @@
+{
+  "name": "Portal · Tagesüberblick",
+  "active": false,
+  "nodes": [
+    {
+      "id": "477554af-3104-4d29-b4ff-d9adbfa9a9c7",
+      "name": "Zeitplan Berlin",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 5 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "157a423c-391c-43cb-9391-8c4a030426d1",
+      "name": "Geschützten Portal-Endpunkt aufrufen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://portal.invalid/api/tagesueberblick",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"inputs\":{}}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "38bdbfee-1544-4a20-b40e-58b15bc991e3",
+      "name": "Teilfehler erkennen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        530,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nif (!Array.isArray(r.fehler) || r.fehler.length) throw Error('Portal-Lauf unvollständig. Vor Wiederholung Versandstatus prüfen.');\nreturn [{json: {ok: true}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Zeitplan Berlin": {
+      "main": [
+        [
+          {
+            "node": "Geschützten Portal-Endpunkt aufrufen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Geschützten Portal-Endpunkt aufrufen": {
+      "main": [
+        [
+          {
+            "node": "Teilfehler erkennen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}

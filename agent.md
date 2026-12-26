@@ -1,0 +1,3 @@
+## Portal-Workflows
+
+`workflows/portal-*.json` sind inaktive Importvorlagen. Die Zeitpläne für Tagesüberblick und Besichtigungen setzen eine echte Portaladresse und eine gültige Dienstanmeldung voraus. Die Platzhalterdomain ist absichtlich nicht erreichbar. Nie parallel zu den bisherigen Zeitplänen senden. Der Kosten-Webhook verlangt Header Auth (X-Portal-Key), erstellt HTML aus strukturierten Positionen und nutzt Gotenberg für PDF sowie Pandoc Server für DOCX. Die Dienste müssen im internen Netz verfügbar sein. JSON, Knotenziele und HTML mit synthetischen Daten prüfen, vor Aktivierung getrennte Testinstanz verwenden.
