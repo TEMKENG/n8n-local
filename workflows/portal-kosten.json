@@ -1,0 +1,242 @@
+{
+  "name": "Portal · Kostenübersicht als PDF oder DOCX",
+  "active": false,
+  "nodes": [
+    {
+      "id": "c5ae0a1e-f766-441e-acb2-1267fc24852a",
+      "name": "Portal",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "portal-kosten",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "4a2d7672-4909-463a-a9b9-7858cb6480eb",
+      "name": "HTML-Vorlage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { format, positionen, titel } = $input.first().json.body;\nif (!['pdf','docx'].includes(format) || !Array.isArray(positionen) || positionen.length > 500) throw Error('Ungültige Eingabe');\nfunction esc(value) {\n  if (typeof value !== 'string' || value.length > 500) throw Error('Ungültiger Text');\n  return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');\n}\nconst euro = n => new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);\nlet cents = 0;\nconst rows = positionen.map(p => {\n  if (!Number.isFinite(p.betrag) || Math.abs(p.betrag)>1e7) throw Error('Betrag fehlt');\n  cents += Math.round(p.betrag*100);\n  return '<tr><td>'+esc(p.name)+'</td><td>'+euro(p.betrag)+'</td></tr>';\n});\nconst html = '<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><style>@page{size:A4;margin:20mm}body{font:11pt sans-serif;color:#173c4c}table{width:100%;border-collapse:collapse}td,th{padding:8px;text-align:left;border-bottom:1px solid #dce4e8}tr{break-inside:avoid}td:last-child{text-align:right}</style><body><p>Kameni Immobilien</p><h1>'+esc(titel)+'</h1><p>Kostenübersicht · Entwurf</p><table><thead><tr><th>Position</th><th>Betrag</th></tr></thead><tbody>'+rows.join('')+'<tr><td>Summe der Positionen</td><td>'+euro(cents/100)+'</td></tr></tbody></table></body></html>';\nreturn [{json:{html,format},binary:{data:await this.helpers.prepareBinaryData(Buffer.from(html),'index.html','text/html')}}];"
+      }
+    },
+    {
+      "id": "30ccc107-ce71-455a-8323-6dfa444f8d05",
+      "name": "PDF gewünscht",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        450,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "typeValidation": "strict",
+            "caseSensitive": true
+          },
+          "conditions": [
+            {
+              "id": "518191ce-0b1d-4abb-91ef-cffe483a0130",
+              "leftValue": "={{ $json.format }}",
+              "rightValue": "pdf",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8e47807a-4e36-4379-a887-be01012de36d",
+      "name": "Gotenberg",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        690,
+        -110
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://gotenberg:3000/forms/chromium/convert/html",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "1b987a3e-8c9f-484b-bc4e-5a93a14be999",
+      "name": "Pandoc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        690,
+        110
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://pandoc:3030/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({from:'html',to:'docx',text:$json.html}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "cd9370b5-fde8-4f21-a44b-942585501824",
+      "name": "DOCX dekodieren",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        110
+      ],
+      "parameters": {
+        "jsCode": "const bytes = Buffer.from($input.first().json.output, 'base64');\nif (bytes[0] !== 80 || bytes[1] !== 75) throw Error('Kein DOCX');\nreturn [{json:{},binary:{data:await this.helpers.prepareBinaryData(bytes,'kosten.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document')}}];"
+      }
+    },
+    {
+      "id": "c9d455dd-82fb-4c96-b862-566ddaaa620d",
+      "name": "Datei zurückgeben",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1160,
+        0
+      ],
+      "parameters": {
+        "respondWith": "binary",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Portal": {
+      "main": [
+        [
+          {
+            "node": "HTML-Vorlage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML-Vorlage": {
+      "main": [
+        [
+          {
+            "node": "PDF gewünscht",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF gewünscht": {
+      "main": [
+        [
+          {
+            "node": "Gotenberg",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pandoc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gotenberg": {
+      "main": [
+        [
+          {
+            "node": "Datei zurückgeben",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pandoc": {
+      "main": [
+        [
+          {
+            "node": "DOCX dekodieren",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DOCX dekodieren": {
+      "main": [
+        [
+          {
+            "node": "Datei zurückgeben",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}
